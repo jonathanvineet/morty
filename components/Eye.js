@@ -1,24 +1,37 @@
-import { Animated, StyleSheet } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 
 /**
  * One eye, drawn entirely with Views.
  *
- * Anatomy (inside an overflow-hidden rounded container):
- *   - sclera:     the container itself, a tall soft-white rounded rect
- *   - pupil:      big dark circle with two light catch-lights (the "cute")
- *   - happy mask: a black circle parked below the eye; sliding it up hides
- *                 the lower half and leaves an upward arch (^ ^)
- *   - sleepy lid: a black slab parked above the eye; sliding it down gives
- *                 heavy, half-closed lids
+ * Anatomy:
+ *   - wrapper:    un-clipped, so the blush can sit outside the eyeball
+ *   - sclera:     tall soft-white rounded rect (overflow hidden), the eyeball
+ *   - pupil:      oversized dark circle — big pupils read as "adorable"
+ *   - catch-lights: one big + one small white sparkle, mirrored per side
+ *   - happy mask: black circle parked below; sliding it up leaves an arch (^ ^)
+ *   - sleepy lid: black slab parked above; sliding it down gives heavy lids
+ *   - blush:      soft pink oval under the eye that glows brighter when happy
  *
- * Blinking scales the whole container flat on Y, which naturally squashes
- * everything inside with it.
+ * Blinking squashes the eyeball on Y while bulging it slightly on X
+ * (squash-and-stretch), which feels much more alive than a flat scale.
  *
  * Purely presentational: all Animated values are owned by <Eyes />.
  */
 export default function Eye({ side, width, height, blink, pupil, happy, sleepy }) {
-  const pupilSize = width * 0.55;
-  const highlightSize = pupilSize * 0.3;
+  const pupilSize = width * 0.62;
+  const highlightSize = pupilSize * 0.38;
+
+  // Squash-and-stretch: as the lid closes (scaleY -> 0), bulge X a touch.
+  const squashX = blink.interpolate({
+    inputRange: [0.06, 1],
+    outputRange: [1.08, 1],
+  });
+
+  // A tiny excited "pop" of the whole eyeball when happy.
+  const happyPop = happy.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.06],
+  });
 
   // Happy: round black mask rises from below to carve the arch.
   const maskSize = width * 2;
@@ -42,92 +55,134 @@ export default function Eye({ side, width, height, blink, pupil, happy, sleepy }
     )
   );
 
+  // Blush: always faintly there, blooming when happy, fading when sleepy.
+  const blushOpacity = Animated.add(
+    happy.interpolate({ inputRange: [0, 1], outputRange: [0.25, 0.85] }),
+    sleepy.interpolate({ inputRange: [0, 1], outputRange: [0, -0.2] })
+  );
+  const blushWidth = width * 0.62;
+  const blushHeight = height * 0.14;
+
   return (
-    <Animated.View
-      style={[
-        styles.eye,
-        {
-          width,
-          height,
-          borderRadius: width * 0.48,
-          transform: [{ scaleY: blink }],
-        },
-      ]}
-    >
-      {/* Pupil with catch-lights, mirrored per side so both eyes match. */}
+    <View style={styles.wrapper}>
       <Animated.View
         style={[
-          styles.pupil,
+          styles.eye,
           {
-            width: pupilSize,
-            height: pupilSize,
-            borderRadius: pupilSize / 2,
-            transform: [{ translateX: pupil.x }, { translateY: pupilY }],
+            width,
+            height,
+            borderRadius: width * 0.5,
+            transform: [{ scaleY: blink }, { scaleX: squashX }, { scale: happyPop }],
           },
         ]}
       >
+        {/* Oversized pupil with sparkly catch-lights, mirrored per side. */}
         <Animated.View
           style={[
-            styles.highlight,
+            styles.pupil,
             {
-              width: highlightSize,
-              height: highlightSize,
-              borderRadius: highlightSize / 2,
-              top: pupilSize * 0.16,
-              [side === 'left' ? 'left' : 'right']: pupilSize * 0.18,
+              width: pupilSize,
+              height: pupilSize,
+              borderRadius: pupilSize / 2,
+              transform: [{ translateX: pupil.x }, { translateY: pupilY }],
+            },
+          ]}
+        >
+          {/* Softer inner iris ring so the pupil isn't a flat disc. */}
+          <View
+            style={[
+              styles.iris,
+              {
+                width: pupilSize * 0.78,
+                height: pupilSize * 0.78,
+                borderRadius: pupilSize * 0.39,
+              },
+            ]}
+          />
+          {/* Big anime sparkle. */}
+          <Animated.View
+            style={[
+              styles.highlight,
+              {
+                width: highlightSize,
+                height: highlightSize,
+                borderRadius: highlightSize / 2,
+                top: pupilSize * 0.12,
+                [side === 'left' ? 'left' : 'right']: pupilSize * 0.14,
+              },
+            ]}
+          />
+          {/* Little companion sparkle. */}
+          <Animated.View
+            style={[
+              styles.highlight,
+              {
+                width: highlightSize * 0.4,
+                height: highlightSize * 0.4,
+                borderRadius: highlightSize * 0.2,
+                bottom: pupilSize * 0.18,
+                [side === 'left' ? 'right' : 'left']: pupilSize * 0.22,
+                opacity: 0.85,
+              },
+            ]}
+          />
+        </Animated.View>
+
+        {/* Happy arch mask (starts fully below the eye). */}
+        <Animated.View
+          style={[
+            styles.mask,
+            {
+              width: maskSize,
+              height: maskSize,
+              borderRadius: maskSize / 2,
+              left: (width - maskSize) / 2,
+              top: height,
+              transform: [{ translateY: happyRise }],
             },
           ]}
         />
+
+        {/* Sleepy upper lid (starts fully above the eye). */}
         <Animated.View
           style={[
-            styles.highlight,
+            styles.mask,
             {
-              width: highlightSize * 0.45,
-              height: highlightSize * 0.45,
-              borderRadius: highlightSize * 0.25,
-              bottom: pupilSize * 0.2,
-              [side === 'left' ? 'right' : 'left']: pupilSize * 0.24,
-              opacity: 0.7,
+              width: width * 1.4,
+              height,
+              left: -width * 0.2,
+              top: -height,
+              borderBottomLeftRadius: width * 0.7,
+              borderBottomRightRadius: width * 0.7,
+              transform: [{ translateY: lidDrop }],
             },
           ]}
         />
       </Animated.View>
 
-      {/* Happy arch mask (starts fully below the eye). */}
+      {/* Blush cheek, nudged outward so the face reads left/right. */}
       <Animated.View
         style={[
-          styles.mask,
+          styles.blush,
           {
-            width: maskSize,
-            height: maskSize,
-            borderRadius: maskSize / 2,
-            left: (width - maskSize) / 2,
-            top: height,
-            transform: [{ translateY: happyRise }],
+            width: blushWidth,
+            height: blushHeight,
+            borderRadius: blushHeight / 2,
+            marginTop: height * 0.06,
+            opacity: blushOpacity,
+            alignSelf: side === 'left' ? 'flex-start' : 'flex-end',
+            [side === 'left' ? 'marginLeft' : 'marginRight']: -width * 0.12,
           },
         ]}
       />
-
-      {/* Sleepy upper lid (starts fully above the eye). */}
-      <Animated.View
-        style={[
-          styles.mask,
-          {
-            width: width * 1.4,
-            height,
-            left: -width * 0.2,
-            top: -height,
-            borderBottomLeftRadius: width * 0.7,
-            borderBottomRightRadius: width * 0.7,
-            transform: [{ translateY: lidDrop }],
-          },
-        ]}
-      />
-    </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrapper: {
+    alignItems: 'center',
+  },
   eye: {
     backgroundColor: '#EAF6FF',
     overflow: 'hidden',
@@ -135,7 +190,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pupil: {
-    backgroundColor: '#101828',
+    backgroundColor: '#131F38',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iris: {
+    position: 'absolute',
+    backgroundColor: '#1D2E52',
   },
   highlight: {
     position: 'absolute',
